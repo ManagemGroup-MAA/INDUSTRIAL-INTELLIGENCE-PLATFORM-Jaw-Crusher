@@ -39,7 +39,7 @@ main{flex:1;min-width:0}.topbar{height:70px;background:white;border-bottom:1px s
 .matrix th,.matrix td{padding:6px 8px;text-align:right}.matrix th:first-child,.matrix td:first-child{position:sticky;left:0;background:#fff;text-align:left;z-index:1}.matrix th:first-child{background:#f8f9fa}.matrix .mean td{font-weight:700;background:#f8f9fa}
 .t-normal{background:#e7f5ee}.t-attention{background:#fff4d8}.t-alert{background:#ffebe7}.t-critical{background:#f8dede}.nd{color:#aab4bd}.ev{font-size:10px;color:#a7750e;white-space:normal;min-width:96px;text-align:left!important;background:#fffaf0}
 .chartbox{height:auto;min-height:220px}.chartbox svg{width:100%;height:auto;display:block}.card h3+br{display:none}.card h3{margin-bottom:12px}
-@media(max-width:1250px){.kpis6{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){.kpis6{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1251px){html:not(.m-mobile) #kpis{grid-template-columns:repeat(7,minmax(0,1fr))!important}}@media(max-width:1250px){.kpis6{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){.kpis6{grid-template-columns:repeat(2,1fr)}}
 
 .syncdrop{border:2px dashed #c9d2da;border-radius:12px;padding:32px 20px;text-align:center;cursor:pointer;background:#fafbfc;display:flex;flex-direction:column;gap:6px;align-items:center;transition:.15s;color:var(--muted)}
 .syncdrop:hover,.syncdrop.over,.syncdrop:focus{border-color:var(--orange);background:#fff8f2;outline:none}
@@ -504,6 +504,8 @@ html.m-mobile .topbar .topleft .brandlogo{height:22px}
 <div class="field"><label>Tonnage précédent (t)</label><input id="mprevton" min="0" placeholder="0 si premier relevé compteur" step="0.01" type="number" value="0"/></div>
 <div class="field"><label>Open Side Setting – OSS (mm)</label><input id="moss" min="0" step="1" type="number" value="170"/></div>
 <div class="field"><label>Seuil de changement (mm)</label><input id="mthreshold" min="0" step="0.1" type="number" value="10"/></div>
+<div class="field"><label>Estimation (jours) – Mâchoire fixe</label><input id="mdaysF" readonly tabindex="-1" type="text"/></div>
+<div class="field"><label>Estimation (jours) – Mâchoire mobile</label><input id="mdaysM" readonly tabindex="-1" type="text"/></div>
 </div><br/><h3>Épaisseurs résiduelles (mm)</h3><p class="sub">Saisir les mesures relevées sur les différents points. Laisser vide si le point n'a pas été mesuré.</p>
 <div class="formgrid" id="measureFields"></div><div class="formactions"><button class="btn primary" onclick="saveMeasurement()">Enregistrer la campagne</button><button class="btn secondary" onclick="resetMeasurement()">Réinitialiser</button></div>
 <div class="note">Prototype : les nouvelles saisies sont enregistrées dans le navigateur de cet appareil (stockage local). Pour un usage multi-utilisateur, une base de données et un serveur sécurisé seront nécessaires.</div></div></section>
@@ -750,7 +752,11 @@ function cur(){const L=live(),c=L[L.length-1],fv=FP.map(p=>c.v[p]).filter(isN),m
  if(c.local){k.date=c.d;k.hours=c.hours;k.tonnage=c.tonnage;k.oss=c.oss??k.oss;k.thr=c.thr??k.thr}
  k.prev=L[L.length-2].d;k.fixedMin=Math.min(...fv);k.mobileMin=Math.min(...mv);k.mobileAvg=avg(mv);
  k.fixedAt=FP.find(p=>c.v[p]===k.fixedMin);k.mobileAt=MP.find(p=>c.v[p]===k.mobileMin);
- k.days=k.rateH>0?(k.fixedMin-T)/k.rateH/24:0;k.c=c;return k}
+ k.days=k.rateH>0?(k.fixedMin-T)/k.rateH/24:0;k.daysMobile=daysMobile(k.mobileMin);k.c=c;return k}
+// Vitesse d'usure propre à la mâchoire mobile (point critique de la dernière campagne du classeur), même méthode que le classeur Excel
+function rateMobile(){const x=D.cur,c=D.camps.filter(c=>!c.dup).slice(-1)[0],p=D.pts.find(p=>p.t==='Mobile'&&c.v[p.p]===x.mobileMin);if(!p)return 0;
+ const h=x.prevHoursXl>0&&x.prevHoursXl<x.hours?x.hours-x.prevHoursXl:x.hours,prec=isN(p.precXl)?p.precXl:p.init;return h>0?(prec-x.mobileMin)/h:0}
+function daysMobile(min){const r=rateMobile();return min>T&&r>0?(min-T)/r/24:0}
 function spark(p){const v=live().map(c=>c.v[p]).filter(isN),w=96,h=24;if(v.length<2)return '';
  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="#e8752a" stroke-width="1.6" points="${v.map((y,i)=>(i/(v.length-1)*w).toFixed(1)+','+(h-2-Math.min(80,y)/80*(h-4)).toFixed(1)).join(' ')}"/></svg>`}
 function lines(S,leg=true){const W=600,H=240,m={l:34,r:10,t:10,b:26},all=S.flatMap(s=>s.pts),x0=Math.min(...all.map(p=>p[0])),x1=Math.max(...all.map(p=>p[0]));
@@ -821,7 +827,7 @@ function renderFullHist(){const t=$('mxAll');if(!t)return;const C=camps(),ids=FP
  const s=$('fullHistSub');if(s)s.textContent=C.length+' campagnes • '+ids.length+' points • '+nv+' valeurs'}
 function renderDash(){const k=cur(),L=live();
  $('kpis').innerHTML=[['Dernière mesure',fd(k.date),'Mesure précédente : '+fd(k.prev)],['Heures de marche',fmt(k.hours,2)+' h','Cumul depuis la dernière remise à zéro'],['Tonnage traité',fmt(k.tonnage,0)+' t','Cumul depuis la dernière remise à zéro'],
-  ['Résidu min — Fixe',fmt(k.fixedMin)+' mm','Point critique '+k.fixedAt],['Résidu min — Mobile',fmt(k.mobileMin)+' mm','Point critique '+k.mobileAt],['Jours restants',fmt(k.days,1)+' j','Avant changement (seuil '+T+' mm)']]
+  ['Résidu min — Fixe',fmt(k.fixedMin)+' mm','Point critique '+k.fixedAt],['Résidu min — Mobile',fmt(k.mobileMin)+' mm','Point critique '+k.mobileAt],['Estimation (jours) – Mâchoire fixe',fmt(k.days,1)+' j','Avant changement (seuil '+T+' mm)'],['Estimation (jours) – Mâchoire mobile',fmt(k.daysMobile,1)+' j','Avant changement (seuil '+T+' mm)']]
   .map(x=>`<div class="card"><div class="accent"></div><div class="kpi-label">${x[0]}</div><div class="kpi-value">${x[1]}</div><div class="kpi-foot">${x[2]}</div></div>`).join('');
  const g=k.fixedMin<=T?['🔴','CHANGEMENT IMMÉDIAT REQUIS — RÉSIDU EN DESSOUS DU SEUIL CRITIQUE','#9e2727']:k.days<=15?['🟠','ALERTE — MOINS DE 15 JOURS AVANT CHANGEMENT','#c7473d']:k.days<=30?['🟡','ATTENTION — MOINS DE 30 JOURS AVANT CHANGEMENT','#d89b19']:['🟢','ÉTAT NORMAL — MÂCHOIRES EN BON ÉTAT','#16845b'];
  $('gstatus').style.borderLeft='5px solid '+g[2];$('gstatus').innerHTML=`<div class="kpi-label">STATUT GLOBAL</div><div class="kpi-value" style="font-size:18px">${g[0]}&nbsp; ${g[1]}</div>`;
@@ -867,6 +873,11 @@ function renderTrends(){$('trInd').innerHTML=tbl(['Indicateur','Valeur','Unité'
  $('trPts').innerHTML=tbl(['Point','Épaisseur initiale','Mesure J-1','Mesure J','Usure période','Vitesse usure (mm/j)','Projection changement'],D.trends.pts.map(x=>[`<b>${x[0]}</b>`,fmt(x[1],2),fmt(x[2],2),fmt(x[3],2),fmt(x[4],2),fmt(x[5],3),fd(x[6])]))}
 function renderGuide(){const g=D.guide,s=(t,a)=>`<div class="card"><h3>${t}</h3><br><div class="tablewrap"><table>${tbl(['Élément','Description'],a.map(x=>[`<b>${x[0]}</b>`,x[1]]))}</table></div></div><br>`;
  $('guideBox').innerHTML=s('Structure du fichier',g.struct)+s('Procédure de mise à jour',g.proc)+s('Codes couleur',g.colors)+s('Seuils de référence',g.thr)}
+function updateDaysFields(){const k=cur(),min=ids=>{const v=ids.map(p=>$('val_'+p)).filter(e=>e&&e.value!=='').map(e=>+e.value);return v.length?Math.min(...v):null};
+ const f=min(FP),m=min(MP);
+ $('mdaysF').value=fmt(f===null?k.days:(f>T&&k.rateH>0?(f-T)/k.rateH/24:0),1)+' j';
+ $('mdaysM').value=fmt(m===null?k.daysMobile:daysMobile(m),1)+' j'}
+$('measure').addEventListener('input',updateDaysFields);
 function renderFields(){const c=live().slice(-1)[0];$('measureFields').innerHTML=D.pts.map(p=>`<div class="field"><label>${p.t} — ${p.p}</label><input type="number" step="0.01" min="0" id="val_${p.p}" placeholder="Dernière : ${fmt(c.v[p.p],2)} mm"></div>`).join('');
  $('mton').placeholder='Dernier : '+fmt(cur().tonnage,2);$('mhours').placeholder='Dernier : '+fmt(cur().hours,2);if($('moss'))$('moss').value=cur().oss||170;if($('mthreshold'))$('mthreshold').value=T;if($('mprevdate'))$('mprevdate').value=cur().prev||cur().date;if($('mprevhours'))$('mprevhours').value='0';if($('mprevton'))$('mprevton').value='0'}
 let trNote0=null;
@@ -876,7 +887,7 @@ function dynTexts(){const s=(id,t)=>{const e=$(id);if(e)e.textContent=t};
  const L=camps(),dn=$('dupNote');if(dn){const dp=L.filter(c=>c.dup);dn.style.display=dp.length?'':'none';
   dn.textContent=dp.length?'Colonne « doublon » : '+dp.map(c=>{const i=L.indexOf(c),pv=L.slice(0,i).reverse().find(x=>!x.dup);return 'la colonne du '+fd(c.d)+(pv?' reprend à l\'identique les valeurs du '+fd(pv.d):' est un doublon')}).join(' ; ')+' ; elle est conservée dans le tableau mais exclue des graphiques et des calculs.':''}
  const tn=$('trNote');if(tn){if(trNote0===null)trNote0=tn.textContent;tn.textContent=D.trendsImported?'Analyse issue de la feuille « Tendances » du dernier classeur importé (valeurs du classeur, non recalculées par l\'application).':trNote0}}
-function render(){renderDash();renderPoints();renderLastMeas();renderHistory();renderFullHist();renderAlerts();renderTrends();renderGuide();renderFields();dynTexts()}
+function render(){renderDash();renderPoints();renderLastMeas();renderHistory();renderFullHist();renderAlerts();renderTrends();renderGuide();renderFields();updateDaysFields();dynTexts()}
 const ONKEY_WO_URL='https://action.onkey.app/ServiceRequest/RelatedWork?ui=d55360bb-9c47-4bad-928f-0338414c95de';
 function openOnKeyWO(){const a=document.createElement('a');a.href=ONKEY_WO_URL;a.target='_blank';a.rel='noopener noreferrer';a.style.display='none';document.body.appendChild(a);a.click();a.remove()}
 function show(page){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));$(page).classList.add('active');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));window.scrollTo(0,0)}
@@ -887,7 +898,7 @@ function saveMeasurement(){const date=$('mdate').value,ton=+$('mton').value,hour
  if(!n){alert('Saisissez au moins une épaisseur.');return}
  const prevDate=$('mprevdate').value||last.d,prevHours=Number($('mprevhours').value||0),prevTon=Number($('mprevton').value||0);
  local.push({d:date,dm:date,ef:'Saisie locale',em:'Saisie locale',local:1,hours,tonnage:ton,n,v,oss,thr,prevDate,prevHours,prevTon});localStorage.setItem(LS,JSON.stringify(local));render();resetMeasurement();show('dashboard');alert('Campagne enregistrée sur cet appareil.');}
-function resetMeasurement(){document.querySelectorAll('#measureFields input,#mton,#mhours').forEach(i=>i.value='');$('mdate').value=new Date().toISOString().slice(0,10);$('mprevdate').value=live().slice(-1)[0]?.d||'';$('mprevhours').value='0';$('mprevton').value='0';$('moss').value=cur().oss||170;$('mthreshold').value=T}
+function resetMeasurement(){document.querySelectorAll('#measureFields input,#mton,#mhours').forEach(i=>i.value='');$('mdate').value=new Date().toISOString().slice(0,10);$('mprevdate').value=live().slice(-1)[0]?.d||'';$('mprevhours').value='0';$('mprevton').value='0';$('moss').value=cur().oss||170;$('mthreshold').value=T;updateDaysFields()}
 function exportCSV(){const C=camps(),ids=D.pts.map(p=>p.p),l=['Point;'+C.map(c=>fd(c.d)+(c.dup?' (doublon)':'')).join(';')];
  ids.forEach(p=>l.push(p+';'+C.map(c=>isN(c.v[p])?String(c.v[p]).replace('.',','):'n/d').join(';')));
  const b=new Blob(['\ufeff'+l.join('\n')],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='historique_CR1130.csv';a.click();URL.revokeObjectURL(a.href)}
@@ -1024,11 +1035,13 @@ function parseSaisie(sh,W){
     else if(lab.startsWith('residu moyen'))set('mobileAvgXl',n);
     else if(lab.startsWith('residu min')&&lab.includes('fixe'))set('fixedMin',n);
     else if(lab.startsWith('residu min')&&lab.includes('mobile'))set('mobileMin',n);
-    else if(lab.startsWith('jours restants'))set('days',n);
+    else if(lab.startsWith('jours restants')||(lab.startsWith('estimation')&&lab.includes('fixe')))set('days',n);
     else if(lab.startsWith('seuil'))set('thr',n);
     else if(lab.startsWith('mesure precedente'))set('prev',toISO(v));
     else if(lab.startsWith('open side'))set('oss',n);
   });
+  // heures de la mesure précédente (colonnes E à H)
+  rowsOf(sh).forEach(r=>{const l=nrm(sh.v(r,5));if(l.startsWith('heures de marche')&&l.includes('mesure precedente')){const n=toNum(sh.v(r,8));if(n!==null&&n!==undefined)out.cur.prevHoursXl=n}});
   // tableau des points
   let hr=null,cols={};
   for(const r of rowsOf(sh)){if(nrm(sh.v(r,2))==='point'){for(let c=2;c<=sh.maxCol;c++){const h=nrm(sh.v(r,c));if(h)cols[h]=c}hr=r;break}}
@@ -1300,7 +1313,7 @@ function mergeAll(oldD,local,inc,opt){
     if(nc.date&&oc.date&&nc.date!==oc.date){
       if(!D.arch.some(a=>a.src==='cur'&&a.date===oc.date))D.arch.push({src:'cur',date:oc.date,hours:oc.hours,tonnage:oc.tonnage,pct15:oc.pct15,rateH:oc.rateH,fixedMin:oc.fixedMin,days:oc.days});
       R.info.push('La campagne courante passe du '+fdate(oc.date)+' au '+fdate(nc.date)+' : les paramètres précédents sont conservés dans l\'historique.')}
-    const lbl={date:'date',tonnage:'tonnage',hours:'heures de marche',pct15:'% usure/15 j',rateH:'taux mm/h',rateT:'taux mm/t',mobileAvgXl:'résidu moyen mobile (classeur)',fixedMin:'résidu min fixe',mobileMin:'résidu min mobile',days:'jours restants',thr:'seuil',prev:'mesure précédente',oss:'OSS'};
+    const lbl={date:'date',tonnage:'tonnage',hours:'heures de marche',pct15:'% usure/15 j',rateH:'taux mm/h',rateT:'taux mm/t',mobileAvgXl:'résidu moyen mobile (classeur)',fixedMin:'résidu min fixe',mobileMin:'résidu min mobile',days:'jours restants',thr:'seuil',prev:'mesure précédente',oss:'OSS',prevHoursXl:'heures de marche précédentes'};
     Object.keys(nc).forEach(k=>{const n=nc[k];if(n===null||n===undefined)return;
       if(same(n,oc[k])){sCur.ignored++}else{sCur.modified++;lim(sCur,(lbl[k]||k)+' : '+(k==='date'||k==='prev'?fdate(oc[k]):fnum(oc[k],6))+' → '+(k==='date'||k==='prev'?fdate(n):fnum(n,6)));oc[k]=n}});
   }else R.warnings.push('Feuille « Saisie Mesures » absente : paramètres courants inchangés.');
