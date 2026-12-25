@@ -537,10 +537,11 @@ html.m-mobile .topbar .topleft .brandlogo{height:22px}
 <div class="card"><span class="sub" id="wearSub"></span><div class="tablewrap"><table class="matrix" id="mxW"></table></div></div>
 <div class="chartbox" id="chCrit"></div><div class="chartbox" id="chMin"></div>
 <div class="note" id="dupNote"></div></div></section>
-<section class="section" id="alerts"><div class="pagehead"><div><div class="eyebrow">SURVEILLANCE</div><h1>Alertes &amp; maintenance</h1><div class="sub">Alertes actives, journal de maintenance et interventions planifiées.</div></div></div>
+<section class="section" id="alerts"><div class="pagehead"><div><div class="eyebrow">SURVEILLANCE</div><h1>Alertes &amp; maintenance</h1><div class="sub">Pilotage préventif et prédictif : alertes, remplacements, contrôles et journal.</div></div></div>
+<div id="mxPilot"></div>
 <div class="card"><h3>Tableau de bord des alertes actives</h3><br/><div class="tablewrap"><table id="alertTable"></table></div><div class="note" id="alertBanner"></div></div><br/>
 <div class="card"><h3>Journal de maintenance</h3><br/><div class="tablewrap"><table id="journalTable"></table></div></div><br/>
-<div class="card"><h3>Prochaines interventions planifiées</h3><br/><div class="tablewrap"><table id="plannedTable"></table></div></div><br/>
+<div class="card"><h3>Interventions planifiées (classeur Excel)</h3><br/><div class="tablewrap"><table id="plannedTable"></table></div></div><br/>
 <div class="card"><h3>Règles de criticité</h3><br/><div class="tablewrap"><table><thead><tr><th>État</th><th>Épaisseur résiduelle</th><th>Action indicative</th></tr></thead><tbody><tr><td><span class="badge normal">Normal</span></td><td>&gt; 25 mm</td><td>Suivi selon périodicité planifiée.</td></tr><tr><td><span class="badge attention">Attention</span></td><td>15 à 25 mm</td><td>Renforcer la fréquence des contrôles.</td></tr><tr><td><span class="badge alert">Alerte</span></td><td>10 à 15 mm</td><td>Préparer l'intervention et confirmer la mesure.</td></tr><tr><td><span class="badge critical">Critique</span></td><td>≤ 10 mm</td><td>Évaluer immédiatement le remplacement selon les consignes du site.</td></tr></tbody></table></div></div></section>
 <section class="section" id="trends"><div class="pagehead"><div><div class="eyebrow">ANALYSE</div><h1>Tendances d'usure</h1><div class="sub">Analyse issue de la feuille « Tendances » du classeur.</div></div></div>
 <div class="card"><h3>Indicateurs de tendance</h3><br/><div class="tablewrap"><table id="trInd"></table></div></div><br/>
@@ -2109,6 +2110,48 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function init(){render();const obs=new MutationObserver(()=>render());['alertTable','journalTable','plannedTable','v2WoRows','v2PredictiveKpis','v2Forecast','kpis','gstatus'].forEach(id=>{const e=$(id);if(e)obs.observe(e,{childList:true,subtree:true,characterData:true})});}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init,500));else setTimeout(init,500);
+})();
+</script>
+<style>#mxPilot .mxg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-bottom:16px}#mxPilot .mxa{border-left:6px solid var(--c)}#mxPilot .big{font-size:30px;font-weight:700;color:var(--c)}#mxPilot .card{margin-bottom:16px}#mxPilot .mxg .card{margin:0}#mxPilot .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px}#mxPilot .cal div{border:1px solid var(--line);border-radius:6px;min-height:58px;padding:3px;font-size:11px;overflow:hidden}#mxPilot .cal .h{min-height:0;font-weight:700;text-align:center}#mxPilot .cal .now{border:2px solid var(--orange)}#mxPilot .cal span{display:block;border-radius:4px;padding:1px 3px;margin-top:2px;color:#fff;white-space:nowrap}#mxPilot .bar2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}#mxPilot input,#mxPilot select{padding:8px;border:1px solid var(--line);border-radius:8px}</style>
+<script id="cr1130-maint-plan">
+(function(){
+var KEY='cr1130_maint_plan_v1',box=document.getElementById('mxPilot'),month=null;if(!box)return;
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.ev))return s}catch(e){}return {freq:15,ev:[]}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){alert('Enregistrement impossible sur ce navigateur.')}draw()}
+var iso=function(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+var dt=function(s){return new Date(s+'T00:00:00')},add=function(s,n){var d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+var diff=function(a,b){return Math.round((dt(b)-dt(a))/864e5)},fr=function(s){return dt(s).toLocaleDateString('fr-FR')};
+var esc=function(s){return String(s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+function level(n){return n<=0?[0,'ÉCHÉANCE ATTEINTE','critical','#9e2727','Arrêter et remplacer : confirmer immédiatement par une mesure.']:n<5?[1,'CRITIQUE (< 5 j)','critical','#9e2727','Remplacement immédiat à programmer, pièce et équipe mobilisées.']:n<10?[2,'URGENT (< 10 j)','alert','#c7473d','Réserver l’arrêt, vérifier la pièce de rechange, mesurer tous les 2 jours.']:n<30?[3,'À PLANIFIER (< 30 j)','attention','#d89b19','Commander la pièce et fixer la date d’intervention.']:[4,'NORMAL','normal','#16845b','Suivi selon le calendrier des contrôles.']}
+function jaws(){var k=cur(),today=iso(new Date());return [['Mâchoire fixe',k.days,k.fixedMin,k.fixedAt],['Mâchoire mobile',k.daysMobile,k.mobileMin,k.mobileAt]].map(function(j){
+ var ok=j[2]<=T||j[1]>0,d=ok?add(k.date,Math.floor(Math.max(0,j[1]))):null,n=d?diff(today,d):null;
+ return {name:j[0],min:j[2],at:j[3],date:d,n:n,last:k.date,l:n===null?[5,'NON CALCULABLE','attention','#d89b19','Vérifier les heures de marche et les mesures.']:level(n)}}).sort(function(a,b){return a.l[0]-b.l[0]||a.n-b.n})}
+function draw(){
+ var s=load(),J=jaws(),today=iso(new Date()),ev=s.ev.slice().sort(function(a,b){return a.d<b.d?-1:1});
+ var urgent=J.filter(function(j){return j.n!==null&&j.n<10});
+ var h=urgent.map(function(j){return '<div class="card mxa" role="alert" style="--c:'+j.l[3]+'"><b>⚠ ALERTE REMPLACEMENT — '+j.name.toUpperCase()+'</b><div>Date prévisionnelle : <b>'+fr(j.date)+'</b> • Jours restants : <b>'+j.n+'</b></div></div>'}).join('');
+ h+='<div class="mxg">'+J.map(function(j){return '<div class="card mxa" style="--c:'+j.l[3]+'"><div class="cardhead"><h3>'+j.name+'</h3><span class="badge '+j.l[2]+'">'+j.l[1]+'</span></div><div class="big">'+(j.n===null?'—':j.n+' j')+'</div><div>Remplacement prévu : <b>'+(j.date?fr(j.date):'—')+'</b></div><div>Résidu min : <b>'+fmt(j.min,2)+' mm</b> ('+j.at+') • seuil '+T+' mm</div><div class="sub">'+j.l[4]+'</div></div>'}).join('')+'</div>';
+ h+='<div class="card"><h3>Planning des remplacements</h3><div class="tablewrap"><table>'+tbl(['Priorité','Intervention','Préparer la pièce avant le','Date prévisionnelle','Jours restants','Niveau'],J.map(function(j,i){return [i+1,'Remplacement '+j.name.toLowerCase(),j.date?fr(add(j.date,-10)):'—',j.date?'<b>'+fr(j.date)+'</b>':'—',j.n===null?'—':j.n,'<span class="badge '+j.l[2]+'">'+j.l[1]+'</span>']}))+'</table></div><div class="note">Calcul automatique : date de la dernière mesure ('+fr(J[0].last)+') + estimation d’usure de chaque mâchoire. Les jours restants sont comptés depuis aujourd’hui.</div></div>';
+ var late=ev.filter(function(e){return !e.done&&e.d<today}).length,next=ev.filter(function(e){return !e.done&&e.d>=today}),done=ev.filter(function(e){return e.done}).length;
+ h+='<div class="card"><div class="cardhead"><h3>Contrôles de l’inspecteur mécanique</h3><span class="sub">'+next.length+' à venir • '+late+' en retard • '+done+' réalisés</span></div><div class="bar2"><input type="date" id="plD" value="'+add(today,1)+'" aria-label="Date"><select id="plT" aria-label="Type"><option>Mesure d’usure</option><option>Contrôle visuel</option><option>Inspection complète</option></select><input id="plW" placeholder="Inspecteur" aria-label="Inspecteur"><button class="btn primary" data-mx="add">Programmer</button><label>Tous les <input type="number" id="plF" min="1" max="90" value="'+s.freq+'" style="width:70px"> jours</label><button class="btn secondary" data-mx="gen">Générer 6 mesures</button></div>';
+ if(J.some(function(j){return j.n!==null&&j.n<30}))h+='<div class="note">Une mâchoire arrive à échéance dans moins de 30 jours : une mesure hebdomadaire (7 jours) est recommandée.</div>';
+ h+='<div class="tablewrap"><table>'+tbl(['Date','Contrôle','Inspecteur','Statut','Actions'],ev.filter(function(e){return !e.done}).concat(ev.filter(function(e){return e.done}).reverse().slice(0,10)).map(function(e){return [fr(e.d),esc(e.type),esc(e.who)||'—',e.done?'<span class="badge normal">Réalisé le '+fr(e.done)+'</span>':e.d<today?'<span class="badge critical">En retard</span>':'<span class="badge attention">Prévu</span>','<button class="btn secondary" data-mx="done" data-id="'+e.id+'">'+(e.done?'Rouvrir':'Réalisé')+'</button> <button class="btn secondary" data-mx="del" data-id="'+e.id+'">Supprimer</button>']}))+'</table></div></div>';
+ month=month||today.slice(0,7);var first=dt(month+'-01'),off=(first.getDay()+6)%7,len=new Date(first.getFullYear(),first.getMonth()+1,0).getDate(),meas=live().map(function(c){return c.d});
+ h+='<div class="card"><div class="cardhead"><h3>Calendrier — '+first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'</h3><span><button class="btn secondary" data-mx="prev" aria-label="Mois précédent">‹</button> <button class="btn secondary" data-mx="next" aria-label="Mois suivant">›</button></span></div><div class="cal">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'].map(function(x){return '<div class="h">'+x+'</div>'}).join('')+'<div></div>'.repeat(off);
+ var tag=function(c,t){return '<span style="background:'+c+'" title="'+t+'">'+t+'</span>'};
+ for(var i=1;i<=len;i++){var d=month+'-'+String(i).padStart(2,'0');h+='<div'+(d===today?' class="now"':'')+'>'+i+J.filter(function(j){return j.date===d}).map(function(j){return tag(j.l[3],'Rempl. '+j.name.split(' ')[1])}).join('')+ev.filter(function(e){return e.d===d}).map(function(e){return tag(e.done?'#16845b':e.d<today?'#9e2727':'#2b6cb0',esc(e.type))}).join('')+(meas.indexOf(d)>=0?tag('#5b6b7a','Mesure faite'):'')+'</div>'}
+ box.innerHTML=h+'</div></div>';
+ var n=urgent.length+late,b=document.querySelector('.nav button[data-page="alerts"] .label');if(b)b.textContent='Alertes & maintenance'+(n?' ('+n+')':'');
+}
+box.addEventListener('click',function(e){var b=e.target.closest('[data-mx]');if(!b)return;var a=b.dataset.mx,s=load(),v=function(i){return document.getElementById(i).value},today=iso(new Date()),id=function(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
+ if(a==='prev'||a==='next'){var m=dt(month+'-01');m.setMonth(m.getMonth()+(a==='next'?1:-1));month=iso(m).slice(0,7);return draw()}
+ if(a==='add'){if(!v('plD'))return;s.ev.push({id:id(),d:v('plD'),type:v('plT'),who:v('plW').trim()});month=v('plD').slice(0,7)}
+ if(a==='gen'){s.freq=Math.min(90,Math.max(1,parseInt(v('plF'),10)||15));var d=cur().date;while(d<today)d=add(d,s.freq);if(d===cur().date)d=add(d,s.freq);
+  for(var i=0;i<6;i++,d=add(d,s.freq))if(!s.ev.some(function(x){return x.d===d&&x.type==='Mesure d’usure'}))s.ev.push({id:id(),d:d,type:'Mesure d’usure',who:v('plW').trim()})}
+ if(a==='done')s.ev.forEach(function(x){if(x.id===b.dataset.id)x.done=x.done?null:today});
+ if(a==='del'){var el=b;if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Confirmer ?';return}s.ev=s.ev.filter(function(x){return x.id!==b.dataset.id})}
+ save(s)});
+var old=window.renderAlerts;window.renderAlerts=function(){old();draw()};draw();
 })();
 </script>
 </body></html>
